@@ -1,0 +1,25 @@
+const paths={
+ grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+ heart:'<path d="M20.8 8.6c0 4.5-5.8 8.3-8.8 10.4-3-2.1-8.8-5.9-8.8-10.4a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z"/>',
+ wallet:'<path d="M20 8V5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h12a2 2 0 0 0 2-2v-3"/><path d="M3 7a3 3 0 0 1 3-3m14 5h-5a3 3 0 0 0 0 6h5a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1Z"/><path d="M16 12h.01"/>',
+ history:'<path d="M3.5 12a8.5 8.5 0 1 1 2.7 6.2M3 6v6h6"/><path d="M12 7v5l3 2"/>',
+ user:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+ right:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
+ left:'<path d="M19 12H5m6-6-6 6 6 6"/>',
+ chevron:'<path d="m9 6 6 6-6 6"/>',
+ down:'<path d="m6 9 6 6 6-6"/>',
+ coin:'<circle cx="12" cy="12" r="9"/><path d="m12 6 4 6-4 6-4-6z"/>',
+ spark:'<path d="M12 2.5c1.2 5.2 3.3 7.3 8.5 8.5-5.2 1.2-7.3 3.3-8.5 8.5-1.2-5.2-3.3-7.3-8.5-8.5 5.2-1.2 7.3-3.3 8.5-8.5Z"/>',
+ shield:'<path d="M12 2.5 20 6v5c0 4.5-3.2 7.9-8 10.5C7.2 18.9 4 15.5 4 11V6z"/><path d="m8.5 11.5 2.5 2.5 4.5-5"/>',
+ close:'<path d="m6 6 12 12M18 6 6 18"/>',
+ ticket:'<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M14 7v2m0 2v2m0 2v2"/>',
+ login:'<path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"/>',
+ check:'<path d="m4 12 5 5L20 6"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/>',
+ logout:'<path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m-1-8h11m-5-5 5 5-5 5"/>',
+ sliders:'<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+};
+export function icon(name,size=20){return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||''}</svg>`;}
+export function brandMark(){return '<svg class="brand-mark" width="42" height="42" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="brandGrad" x2="1" y2="1"><stop stop-color="#ecff9a"/><stop offset="1" stop-color="#a8e936"/></linearGradient></defs><path d="M24 3 43 14v20L24 45 5 34V14z" fill="url(#brandGrad)"/><path d="M12 32V16l6-3 15 12V14l4 3v15l-6 4-15-12v10z" fill="#1a2321"/></svg>';}
