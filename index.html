@@ -198,6 +198,56 @@ dialog::backdrop{background:#070910b8;backdrop-filter:blur(4px)}
 @media(max-width:700px){.hero-dot,.hero-dot.active{width:22px;height:27px}.hero-controls{gap:0;bottom:5px}}
 @media(prefers-reduced-motion:reduce){.stage-result{animation:none}}
 
+/* Result playback uses the already selected outcome. */
+.outcome-scene,.case-scene,.plinko-scene{min-height:290px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;padding:18px;background:radial-gradient(ellipse at 50% 45%,#34284d,#151922 72%)}
+.rotor-wrap{width:min(86%,340px);aspect-ratio:1;filter:drop-shadow(0 13px 15px #0007)}
+.rotor-svg{width:100%;height:100%;overflow:visible}
+.rotor-disc{transform-box:view-box;transform-origin:50% 50%}
+.rotor-disc.is-playing{animation:rotor-run var(--play-time) cubic-bezier(.12,.65,.16,1) both}
+@keyframes rotor-run{from{transform:rotate(0)}to{transform:rotate(var(--end-angle))}}
+.case-scene{min-height:290px}
+.case-svg{width:min(92%,370px);height:auto;overflow:visible;filter:drop-shadow(0 8px 8px #0005)}
+.case-cover{transform-box:view-box;transform-origin:145px 118px}
+.case-scene.is-playing .case-cover{animation:case-open 2.1s cubic-bezier(.25,.65,.25,1) both}
+.case-scene.is-open .case-cover{transform:translate(-15px,-43px) rotate(-12deg)}
+@keyframes case-open{0%,20%{transform:translate(0,0) rotate(0)}75%,100%{transform:translate(-15px,-43px) rotate(-12deg)}}
+.case-light{opacity:0}
+.is-playing .case-light{animation:case-light 2.1s ease both}
+.is-open .case-light{opacity:1}
+@keyframes case-light{0%,20%{opacity:0}70%,100%{opacity:1}}
+.case-prize{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);border:1px solid #bc9de9;background:#251c39e8;border-radius:10px;padding:8px 13px;color:var(--lime);font-weight:700;box-shadow:0 6px 18px #0005}
+.plinko-scene svg{width:min(100%,360px);height:auto}
+.reel-set{display:flex;gap:8px;padding:12px;border:1px solid #6c568c;border-radius:17px;background:#28213c}
+.reel-window{width:66px;height:68px;overflow:hidden;border:1px solid #695581;border-radius:10px;background:#34294b}
+.reel-track{display:flex;flex-direction:column}
+.reel-track span{height:68px;flex-shrink:0;display:grid;place-items:center;font-size:33px}
+.reel-track.is-playing{animation:reel-run 1.7s cubic-bezier(.15,.55,.3,1) var(--reel-delay) both}
+@keyframes reel-run{from{transform:translateY(0)}to{transform:translateY(-476px)}}
+.coin-flip{width:112px;height:112px;position:relative;transform-style:preserve-3d}
+.coin-flip span{position:absolute;inset:0;display:grid;place-items:center;border:6px double #f5d894;border-radius:50%;background:linear-gradient(135deg,#f9db80,#9a5c23);color:#4d2e16;font-size:16px;font-weight:700;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.coin-flip span+span{transform:rotateY(180deg)}
+.coin-flip.is-playing{animation:coin-run 1.5s cubic-bezier(.18,.62,.2,1) both}
+@keyframes coin-run{from{transform:rotateY(0)}to{transform:rotateY(var(--end-angle))}}
+.number-reveal{width:90px;height:90px;display:grid;place-items:center;border:1px solid #8e78b2;border-radius:20px;background:linear-gradient(135deg,#6a4f92,#302342);font-size:35px;font-weight:700}
+.number-reveal.is-playing{animation:number-roll 1.2s ease-out both}
+.number-reveal.is-playing span{animation:number-value 1.2s ease-out both}
+@keyframes number-roll{0%{transform:rotate(-25deg) scale(.8)}35%{transform:rotate(80deg)}70%{transform:rotate(175deg)}100%{transform:rotate(360deg)}}
+@keyframes number-value{0%,65%{opacity:0}100%{opacity:1}}
+.playback-status{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-top:1px solid var(--line);color:var(--muted)}
+.playback-status button{flex-shrink:0}
+@media(max-width:700px){.outcome-scene,.case-scene,.plinko-scene{min-height:230px;padding:12px}.rotor-wrap{width:min(83%,290px)}}
+@media(prefers-reduced-motion:reduce){.rotor-disc.is-playing,.case-scene.is-playing .case-cover,.is-playing .case-light,.reel-track.is-playing,.coin-flip.is-playing,.number-reveal.is-playing,.number-reveal.is-playing span{animation:none!important}}
+
+.playback-info{flex:1;min-width:0;font-size:12px}
+.playback-progress{height:3px;margin-top:8px;max-width:230px;border-radius:4px;background:#303747;overflow:hidden}
+.playback-progress i{height:100%;display:block;background:var(--lime);transform-origin:left;animation:play-progress var(--play-time) linear both}
+@keyframes play-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.playing-card{animation:card-appear .24s ease-out both}
+.mine-cell.open{animation:cell-appear .2s ease-out both}
+@keyframes card-appear{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes cell-appear{from{transform:scale(.94)}to{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.playing-card,.mine-cell.open{animation:none}}
+
 </style>
 <!-- Inter font license
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
@@ -649,9 +699,105 @@ function createDemo(storage) {
 
 return {createDemo};
 })();
+modules["playback.js"]=(()=>{
+const {SYMBOLS,WHEEL}=modules["catalog.js"];
+
+// Presentation only. The game has already selected and saved the result.
+const PRESENTATION_MS={cases:2100,roulette:4200,wheel:3000,slots:2000,coinflip:1500,plinko:2000,dice:1200};
+const ROULETTE_ORDER=[0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+const red=new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+const point=(r,a)=>[160+r*Math.cos(a*Math.PI/180),160+r*Math.sin(a*Math.PI/180)];
+function endAngle(index,count){return (360-(index*360/count)%360)%360;}
+function disc(labels,index,playing,ms,roulette){
+ const n=labels.length,step=360/n;
+ const parts=labels.map((label,i)=>{
+  const a=-90+i*step,from=point(137,a-step/2),to=point(137,a+step/2);
+  const color=roulette?(label===0?'#24745b':red.has(label)?'#a53546':'#262a36'):['#594099','#8a5fc0','#35466f','#a37542'][i%4];
+  return `<path d="M160 160 L${from[0]} ${from[1]} A137 137 0 0 1 ${to[0]} ${to[1]}Z" fill="${color}" stroke="#c3a77a" stroke-width=".8"/>
+  <g transform="rotate(${i*step} 160 160)"><text x="160" y="46" text-anchor="middle" dominant-baseline="central" fill="#fff5df" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="${roulette?10:12}">${label}</text></g>`;
+ }).join('');
+ const angle=endAngle(Math.max(0,index),n);
+ return `<div class="rotor-wrap"><svg class="rotor-svg" viewBox="0 0 320 320" aria-hidden="true">
+ <defs><linearGradient id="rotor-metal" x2="1" y2="1"><stop stop-color="#f8dfa3"/><stop offset=".35" stop-color="#9a6841"/><stop offset=".6" stop-color="#e1bc78"/><stop offset="1" stop-color="#65452e"/></linearGradient>
+ <radialGradient id="rotor-center"><stop stop-color="#f5db9a"/><stop offset=".5" stop-color="#ae7c49"/><stop offset="1" stop-color="#49304b"/></radialGradient></defs>
+ <circle cx="160" cy="160" r="155" fill="url(#rotor-metal)"/><circle cx="160" cy="160" r="148" fill="#171722" stroke="#f3d9a1" stroke-width="2"/>
+ <g class="rotor-disc ${playing?'is-playing':''}" style="--end-angle:${(playing?1440:0)+angle}deg;--play-time:${ms}ms;transform:rotate(${angle}deg)"><circle cx="160" cy="160" r="140" fill="url(#rotor-metal)"/>${parts}
+ <circle cx="160" cy="160" r="102" fill="#24202d" stroke="#d7b87e" stroke-width="3"/><circle cx="160" cy="160" r="89" fill="url(#rotor-center)" stroke="#654934" stroke-width="3"/>
+ ${Array.from({length:12},(_,i)=>`<path d="M160 80 L160 132" transform="rotate(${i*30} 160 160)" stroke="#754c33" stroke-width="3" opacity=".8"/>`).join('')}
+ <circle cx="160" cy="160" r="24" fill="url(#rotor-metal)" stroke="#523c2a" stroke-width="2"/><circle cx="160" cy="160" r="12" fill="url(#rotor-center)"/></g>
+ <path d="M149 4 L171 4 L160 25Z" fill="#e1f68b" stroke="#faf9df" stroke-width="1.5"/>
+ </svg></div>`;
+}
+function boxScene(round,playing){
+ const v=round.result.visual;
+ return `<div class="case-scene ${playing?'is-playing':'is-open'}" aria-hidden="${playing}">
+ <svg viewBox="0 0 320 260" class="case-svg" aria-hidden="true">
+ <defs><linearGradient id="box-front" x2="1" y2="1"><stop stop-color="#a577ed"/><stop offset=".38" stop-color="#7145b5"/><stop offset="1" stop-color="#34244e"/></linearGradient>
+ <linearGradient id="box-side" x2="1" y2="1"><stop stop-color="#7746a8"/><stop offset="1" stop-color="#25183c"/></linearGradient>
+ <linearGradient id="box-edge" x2="1" y2="1"><stop stop-color="#eee1ff"/><stop offset=".45" stop-color="#9a88bd"/><stop offset="1" stop-color="#574769"/></linearGradient>
+ <radialGradient id="box-glow"><stop stop-color="#d5ff78" stop-opacity=".85"/><stop offset="1" stop-color="#9b64ff" stop-opacity="0"/></radialGradient></defs>
+ <ellipse cx="168" cy="225" rx="105" ry="15" fill="#0b0817" opacity=".6"/>
+ <ellipse class="case-light" cx="162" cy="111" rx="102" ry="75" fill="url(#box-glow)"/>
+ <path d="M62 128 L196 159 L258 121 L124 91Z" fill="#20192c" stroke="#c6a9f3" stroke-width="3"/>
+ <path d="M66 127 L195 157 L253 121 L124 94Z" fill="#573482" stroke="#9e70d4" stroke-width="2"/>
+ <path d="M62 128 L196 159 L196 218 L62 188Z" fill="url(#box-front)" stroke="#b899e5" stroke-width="2"/>
+ <path d="M196 159 L258 121 L258 179 L196 218Z" fill="url(#box-side)" stroke="#9b76ce" stroke-width="2"/>
+ <path d="M70 140 L187 167 L187 205 L70 179Z" fill="#302245" stroke="#9272bc" stroke-width="2"/>
+ <path d="M64 181 L196 210 L256 174 L256 180 L196 218 L64 188Z" fill="url(#box-edge)"/>
+ <path d="M116 151 L134 146 L150 159 L150 176 L134 185 L116 170Z" fill="#d2f66d"/><path d="M122 170 V153 L128 151 L142 166 V155 L146 158 V174 L140 177 L127 163 V172Z" fill="#252036"/>
+ <g class="case-cover">
+ <path d="M60 119 L193 149 L258 111 L125 80Z" fill="url(#box-front)" stroke="#d5b5ff" stroke-width="2.5"/>
+ <path d="M60 119 L193 149 L193 159 L60 129Z" fill="url(#box-edge)"/>
+ <path d="M193 149 L258 111 L258 122 L193 159Z" fill="url(#box-side)" stroke="#ad8ddd" stroke-width="1.5"/>
+ <path d="M78 115 L190 140 L241 111 L127 87Z" fill="#522b88" stroke="#a77ae6" stroke-width="1.5"/>
+ <path d="M111 111 L125 114 L125 130 L111 127Z M165 123 L179 126 L179 142 L165 139Z" fill="#d2f66d" stroke="#f1ffbd" stroke-width="1"/>
+ <path d="M111 99 L111 86 L151 75 L164 79 L164 90 L156 92 L156 84 L119 94 L119 101Z" fill="url(#box-edge)" stroke="#d8c6f4" stroke-width="1.5"/>
+ </g></svg>
+ ${!playing?`<div class="case-prize"><span>${v.amount.toLocaleString('ru-RU')} б.</span></div>`:''}</div>`;
+}
+function plinkoScene(round,playing){
+ const path=round.result.visual.path;
+ let x=160,y=24,d='M160 24';
+ for(const bit of path){x+=bit?12.5:-12.5;y+=24;d+=` L${x} ${y}`;}
+ y=240;d+=` L${x} ${y}`;
+ const pegs=Array.from({length:8},(_,r)=>Array.from({length:r+1},(_,c)=>`<circle cx="${160+(c-r/2)*25}" cy="${48+r*24}" r="3.5" fill="#b9b2df"/>`).join('')).join('');
+ return `<div class="plinko-scene"><svg viewBox="0 0 320 260" aria-hidden="true">${pegs}
+ <path d="M48 236 H272" stroke="#6b628e" stroke-width="3"/>
+ <circle cx="${playing?0:x}" cy="${playing?0:y}" r="7" fill="#d1f865" stroke="#f4ffc9" stroke-width="2">
+ ${playing?`<animateMotion path="${d}" dur="1.8s" fill="freeze" calcMode="linear"/>`:''}</circle>
+ </svg></div>`;
+}
+function outcomeScene(round,playing=false){
+ const v=round.result?.visual,ms=PRESENTATION_MS[round.game]||0;
+ if(!v)return '';
+ if(round.game==='cases')return boxScene(round,playing);
+ if(round.game==='roulette'||round.game==='wheel'){
+  const roulette=round.game==='roulette',labels=roulette?ROULETTE_ORDER:WHEEL.map(n=>'×'+n);
+  const index=roulette?ROULETTE_ORDER.indexOf(Number(v.value)):v.index;
+  return `<div class="outcome-scene" aria-hidden="true">${disc(labels,index,playing,ms,roulette)}</div>`;
+ }
+ if(round.game==='slots'){
+  return `<div class="outcome-scene" aria-hidden="true"><div class="reel-set">${v.values.map((symbol,i)=>{
+   const items=playing?[...SYMBOLS,symbol]:[symbol];
+   return `<div class="reel-window"><div class="reel-track ${playing?'is-playing':''}" style="--reel-delay:${i*80}ms">${items.map(s=>`<span>${s}</span>`).join('')}</div></div>`;
+  }).join('')}</div></div>`;
+ }
+ if(round.game==='coinflip'){
+  const angle=v.side==='heads'?1440:1620;
+  return `<div class="outcome-scene" aria-hidden="true"><div class="coin-flip ${playing?'is-playing':''}" style="--end-angle:${angle}deg;transform:rotateY(${v.side==='heads'?0:180}deg)">
+  <span>Орёл</span><span>Решка</span></div></div>`;
+ }
+ if(round.game==='plinko')return plinkoScene(round,playing);
+ if(round.game==='dice')return `<div class="outcome-scene" aria-hidden="true"><div class="number-reveal ${playing?'is-playing':''}"><span>${v.value}</span></div></div>`;
+ return '';
+}
+
+return {PRESENTATION_MS,ROULETTE_ORDER,endAngle,outcomeScene};
+})();
 modules["app.js"]=(()=>{
 const {icon,brandMark}=modules["icons.js"];
 const {createDemo}=modules["demo.js"];
+const {PRESENTATION_MS,outcomeScene}=modules["playback.js"];
 const demo=createDemo({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
 const art=id=>globalThis.NOVA_ART?.[id]||'./assets/'+id+'.svg';
 const $=s=>document.querySelector(s);
@@ -659,7 +805,7 @@ const main=$('#main'),dialog=$('#dialog');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n||0).toLocaleString('ru-RU');
 const date=s=>new Date(s).toLocaleString('ru-RU',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
-const state={catalog:null,user:null,active:null,last:{},route:'lobby',game:null,slide:0,filter:'Все режимы',query:'',favorites:new Set(),forms:{},historyTab:'ledger',busy:false};
+const state={catalog:null,user:null,active:null,last:{},route:'lobby',game:null,slide:0,filter:'Все режимы',query:'',favorites:new Set(),forms:{},historyTab:'ledger',busy:false,presentation:null};
 try{state.favorites=new Set(JSON.parse(localStorage.getItem('nova-favorites')||'[]'));}catch{}
 const nav=[['lobby','grid','Игровой зал','#/'],['favorites','heart','Избранное','#/favorites'],['wallet','wallet','Кошелёк','#/wallet'],['history','history','История','#/history']];
 const slides=[
@@ -833,14 +979,21 @@ function controls(g,active){
  <div class="quick-row">${[50,100,500,1000].map(n=>`<button type="button" class="quick" data-action="quick" data-value="${n}">${fmt(n)}</button>`).join('')}</div>
  <button class="btn btn-primary" type="submit">Начать раунд ${icon('right',16)}</button></form>`;
 }
+function resultSummary(last,includeVisual=true){
+ return `<div class="stage-result" aria-live="polite"><div class="result-heading"><strong>${esc(last.result.title)}</strong><span class="${last.result.payout>0?'positive':'muted'}">+${fmt(last.result.payout)} б.</span></div>
+ <p class="help">${esc(last.result.detail)}</p>${includeVisual?visual(last.result.visual):''}</div>`;
+}
 function stage(g,active,last){
  if(active&&g.id==='blackjack')return `<div class="stage-content"><p>Дилер</p>${cards(active.view.dealer)}<br><p>Ваши карты · ${active.view.score}</p>${cards(active.view.player)}</div>`;
  if(active&&g.id==='mines')return `<div class="stage-content"><h2>Открывайте клетки</h2><div class="mines-grid">${Array.from({length:25},(_,i)=>`<button class="mine-cell ${active.view.opened.includes(i)?'open':''}" data-action="mine" data-value="${i}" aria-label="Клетка ${i+1}" ${active.view.opened.includes(i)?'disabled':''}>${active.view.opened.includes(i)?'✓':i+1}</button>`).join('')}</div></div>`;
  if(active&&g.id==='crash')return `<div class="stage-content"><p>Текущий множитель</p><div id="crash-value" class="crash-display">×${active.view.multiplier.toFixed(2)}</div></div>`;
  if(active&&g.id==='hilo')return `<div class="stage-content"><p>Первая карта</p><div class="big-result">${active.view.rank}</div></div>`;
+ if(last?.result&&PRESENTATION_MS[g.id]){
+  const playing=state.presentation?.id===last.id;
+  return outcomeScene(last,playing)+(playing?`<div class="playback-status" style="--play-time:${PRESENTATION_MS[g.id]}ms"><div class="playback-info"><span role="status">Показ результата · ${(PRESENTATION_MS[g.id]/1000).toLocaleString('ru-RU')} с</span><div class="playback-progress" aria-hidden="true"><i></i></div></div><button class="btn btn-secondary btn-small" data-action="skip-presentation">Пропустить</button></div>`:resultSummary(last,false));
+ }
  const top=`<img class="stage-art" src="${art(g.id)}" alt="">`;
- if(last?.result)return top+`<div class="stage-result"><div class="result-heading"><strong>${esc(last.result.title)}</strong><span class="${last.result.payout>0?'positive':'muted'}">+${fmt(last.result.payout)} б.</span></div>
- <p class="help">${esc(last.result.detail)}</p>${visual(last.result.visual)}</div>`;
+ if(last?.result)return top+resultSummary(last);
  return top+`<div class="stage-content"><h2>${esc(g.name)}</h2><p>${esc(g.subtitle)}</p></div>`;
 }
 function gamePage(){
@@ -851,7 +1004,7 @@ function gamePage(){
  <div class="page-intro"><h1 class="page-title">${esc(g.name)}</h1></div>
  ${other?`<div class="panel" style="margin-bottom:16px"><p class="help">У вас есть незавершённый раунд.</p><a class="btn btn-secondary" href="#/game/${state.active.game}">Вернуться в раунд</a></div>`:''}
  <div class="game-layout"><section class="panel game-stage">${stage(g,active,last)}</section>
- <section class="panel"><h2>${active?'Управление':'Параметры'}</h2><fieldset ${other?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">${controls(g,active)}</fieldset></section></div>
+ <section class="panel"><h2>${active?'Управление':'Параметры'}</h2><fieldset ${other||state.presentation?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">${controls(g,active)}</fieldset></section></div>
  <details class="rules"><summary>Правила игры</summary><p>${esc(g.rules)}</p></details>`;
  if(active&&g.id==='crash')startCrashTimer(active);
 }
@@ -859,13 +1012,13 @@ let crashTimer=null,crashPolling=false;
 function stopCrashTimer(){clearInterval(crashTimer);crashTimer=null;}
 function startCrashTimer(round){
  stopCrashTimer();
- const initial=Date.now(),offset=round.view.serverNow-initial;
+ const initial=Date.now(),offset=round.view.serverNow-initial;let lastPoll=0;
  crashTimer=setInterval(async()=>{
   if(state.route!=='game'||state.active?.id!==round.id){stopCrashTimer();return;}
   const elapsed=Math.max(0,Date.now()+offset-round.view.startedAt);
   const el=$('#crash-value');if(el)el.textContent='×'+Math.min(100,Math.floor(Math.exp(Math.min(6,elapsed)/8000)*100)/100).toFixed(2);
-  if(!crashPolling&&!state.busy&&Math.floor(elapsed/700)!==Math.floor((elapsed-100)/700)){
-   crashPolling=true;
+  if(!crashPolling&&!state.busy&&Date.now()-lastPoll>=150){
+   crashPolling=true;lastPoll=Date.now();
    try{
     const data=await api('/api/session');
     if(state.active?.id===round.id&&!state.busy){
@@ -874,7 +1027,7 @@ function startCrashTimer(round){
     }
    }catch{}finally{crashPolling=false;}
   }
- },100);
+ },80);
 }
 function render(){
  stopCrashTimer();shell();
@@ -884,7 +1037,26 @@ function render(){
  else if(state.route==='history')historyPage();
  else gamePage();
 }
+let playback=null;
+function presentRound(round,user){
+ const duration=PRESENTATION_MS[round.game]||0;
+ if(!duration||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+  state.user=user;render();return Promise.resolve();
+ }
+ return new Promise(resolve=>{
+  let timer;
+  const controller={finish(shouldRender=true){
+   if(playback!==controller)return;
+   clearTimeout(timer);playback=null;state.presentation=null;state.user=user;
+   if(shouldRender&&state.route==='game'&&state.game===round.game)render();
+   resolve();
+  }};
+  playback=controller;state.presentation={id:round.id,game:round.game};
+  render();timer=setTimeout(()=>controller.finish(),duration+80);
+ });
+}
 function showProfile(){
+ playback?.finish();
  dialog.innerHTML=`<div class="dialog-head"><h2 id="dialog-title">Локальный профиль</h2><button class="icon-btn" data-action="close-dialog" aria-label="Закрыть">${icon('close',18)}</button></div>
  <form class="form-stack" data-form="profile">
  <label class="field">Имя<input name="username" minlength="2" maxlength="24" autocomplete="off" value="${esc(state.user?.username||'')}" required></label>
@@ -913,6 +1085,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
  const a=b.dataset.action,v=b.dataset.value;
+ if(a==='skip-presentation'){playback?.finish();return;}
  if(a==='favorite'){
   const id=b.dataset.id;if(state.favorites.has(id))state.favorites.delete(id);else state.favorites.add(id);
   try{localStorage.setItem('nova-favorites',JSON.stringify([...state.favorites]));}catch{}
@@ -946,9 +1119,12 @@ document.addEventListener('submit',e=>{
   const g=state.game,opts=formState(g);
   run(async()=>{
    const data=await mutate('/api/games/start',{game:g,stake:Number(opts.stake),choice:opts.choice,number:Number(opts.number),caseId:opts.caseId});
-   state.user=data.user;
-   if(data.round.status==='active'){state.active=data.round;delete state.last[g];}else{state.active=null;state.last[g]=data.round;}
-   render();
+   if(data.round.status==='active'){
+    state.user=data.user;state.active=data.round;delete state.last[g];render();
+   }else{
+    state.active=null;state.last[g]=data.round;
+    await presentRound(data.round,data.user);
+   }
   },button);return;
  }
  if(['topup','withdraw','promo'].includes(kind)){
@@ -959,18 +1135,21 @@ document.addEventListener('submit',e=>{
   },button);
  }
 });
-window.addEventListener('hashchange',()=>{route();render();window.scrollTo(0,0);if(state.route==='game')syncSession().then(()=>{if(state.route==='game')render();}).catch(()=>{});});
+window.addEventListener('hashchange',()=>{playback?.finish(false);route();render();window.scrollTo(0,0);if(state.route==='game')syncSession().then(()=>{if(state.route==='game')render();}).catch(()=>{});});
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!dialog.open){
   e.preventDefault();if(state.route!=='lobby'){go('#/');setTimeout(()=>$('#game-search')?.focus(),50);}else $('#game-search')?.focus();
  }
 });
+document.addEventListener('visibilitychange',()=>{if(document.hidden)playback?.finish();});
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
 async function init(){
  try{
   const [catalog,session]=await Promise.all([api('/api/catalog'),api('/api/session')]);
   state.catalog=catalog;applySession(session);
   if(!state.user){const guest=await api('/api/guest',{});state.user=guest.user;}
+  const history=await api('/api/history');
+  for(const round of history.rounds)if(!state.last[round.game])state.last[round.game]=round;
   route();render();
  }catch(e){
   main.innerHTML='<div class="panel"><h2>Не удалось загрузить сайт</h2><p class="muted">Проверьте соединение и обновите страницу.</p><button class="btn btn-secondary" id="retry">Повторить</button></div>';
