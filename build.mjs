@@ -7,7 +7,7 @@ const data=(p,mime)=>'data:'+mime+';base64,'+readFileSync(resolve(root,p)).toStr
 const art=Object.fromEntries(readdirSync(resolve(root,'assets')).filter(n=>n.endsWith('.svg')).map(n=>[n.slice(0,-4),data('assets/'+n,'image/svg+xml')]));
 let css=read('src/style.css');
 for(const f of ['inter-regular.ttf','inter-bold.ttf'])css=css.replaceAll('../fonts/'+f,data('fonts/'+f,'font/ttf'));
-const modules=['catalog.js','games.js','icons.js','demo.js','playback.js','app.js'].map(name=>{
+const modules=['catalog.js','games.js','icons.js','demo.js','playback.js','live.js','crash-scene.js','app.js'].map(name=>{
  let src=read('src/'+name);
  const exports=[...src.matchAll(/^export (?:const|function|class) (\w+)/gm)].map(m=>m[1]);
  src=src.replace(/^import\s+\{([^}]+)\}\s+from\s+['"]\.\/([^'"]+)['"];?/gm,(_,names,file)=>'const {'+names+'}=modules['+JSON.stringify(file)+'];');

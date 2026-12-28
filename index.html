@@ -247,6 +247,29 @@ dialog::backdrop{background:#070910b8;backdrop-filter:blur(4px)}
 @keyframes card-appear{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes cell-appear{from{transform:scale(.94)}to{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.playing-card,.mine-cell.open{animation:none}}
+.crash-scene{position:relative;background:radial-gradient(ellipse at 60% 35%,#33254d,#151922 75%);padding:14px 12px 8px;overflow:hidden}
+.crash-readout{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 0}
+.crash-readout span{font-size:12px;color:var(--muted)}
+.crash-readout strong{font-size:clamp(34px,5vw,58px);letter-spacing:-2px;color:var(--lime);font-variant-numeric:tabular-nums}
+.crash-chart{width:100%;height:auto;overflow:visible}
+.rocket-flame{transform-box:fill-box;transform-origin:right center;animation:flame .24s ease-in-out infinite alternate}
+@keyframes flame{from{transform:scaleX(.82)}to{transform:scaleX(1.05)}}
+.live-panel{margin-top:18px}
+.live-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.live-head h2{margin:0}
+.live-badge{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}
+.live-dot{width:8px;height:8px;border-radius:50%;background:#687283}
+.live-dot.connected{background:var(--lime)}
+.live-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.live-list{display:flex;flex-direction:column}
+.live-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.live-row:last-child{border-bottom:0}
+.live-row small{color:var(--muted);text-align:right}
+.live-row b{font-size:13px}
+.live-note{margin:0 0 12px;color:var(--muted);font-size:12px;line-height:1.55}
+.live-actions{display:flex;gap:9px;flex-wrap:wrap}
+@media(max-width:700px){.live-grid{grid-template-columns:1fr}.sidebar .nav-link{min-width:0}.nav-text{font-size:8px}}
+@media(prefers-reduced-motion:reduce){.rocket-flame{animation:none}}
 
 </style>
 <!-- Inter font license
@@ -548,6 +571,7 @@ return {GameError,cardName,crashMultiplier,minesMultiplier,startGame,publicView,
 })();
 modules["icons.js"]=(()=>{
 const paths={
+ users:'<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0m1-14a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
  heart:'<path d="M20.8 8.6c0 4.5-5.8 8.3-8.8 10.4-3-2.1-8.8-5.9-8.8-10.4a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z"/>',
  wallet:'<path d="M20 8V5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h12a2 2 0 0 0 2-2v-3"/><path d="M3 7a3 3 0 0 1 3-3m14 5h-5a3 3 0 0 0 0 6h5a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1Z"/><path d="M16 12h.01"/>',
@@ -614,7 +638,7 @@ function createDemo(storage) {
  function roundView(r){
   if(!r)return null;
   return {id:r.id,game:r.game,stake:r.stake,status:r.status,createdAt:r.createdAt,
-   view:r.status==='active'?publicView(r.game,r.state):null,result:r.result||null};
+   remote:!!r.remote,revision:r.revision??0,flightId:r.flightId||null,view:r.status==='active'?(r.remote?r.view:publicView(r.game,r.state)):null,result:r.result||null};
  }
  function settle(s,r,out){
   if(out.payout>0)change(s,out.payout,'payout','Результат: '+GAMES.find(g=>g.id===r.game).name);
@@ -624,7 +648,7 @@ function createDemo(storage) {
  }
  function refresh(s){
   const r=s.active;
-  if(r?.game==='crash'&&crashMultiplier(r.state.startedAt)>=r.state.point){
+  if(r?.game==='crash'&&!r.remote&&crashMultiplier(r.state.startedAt)>=r.state.point){
    return settle(s,r,actGame('crash',r.state,r.stake,'cashout').result);
   }
   return null;
@@ -650,6 +674,33 @@ function createDemo(storage) {
    if(s.redeemed.includes(code))fail('Промокод уже использован.');
    change(s,PROMOS[code],'promo','Промокод '+code);s.redeemed.push(code);
    return {user:user(s),message:'Начислено '+PROMOS[code].toLocaleString('ru-RU')+' баллов.'};
+  }
+  if(path==='/api/games/online-cancel'){
+   const r=s.active;
+   if(!r?.remote||r.id!==b.roundId)fail('Онлайн-раунд не найден.');
+   const round=settle(s,r,{title:'Раунд отменён',detail:'Виртуальные баллы возвращены.',payout:r.stake,visual:{type:'text'}});
+   return {user:user(s),round};
+  }
+  if(path==='/api/games/online'){
+   const p=b.round;
+   if(!p||!GAMES.some(g=>g.id===p.game)||typeof p.id!=='string'||!Number.isSafeInteger(p.stake)||p.stake<0||!['active','finished'].includes(p.status))fail('Некорректный онлайн-раунд.');
+   const previous=s.rounds.find(x=>x.id===p.id);
+   if(previous)return {user:user(s),round:previous};
+   let r=s.active;
+   if(b.mode==='start'){
+    if(r)fail('Завершите текущий раунд.',{round:roundView(r)});
+    change(s,-p.stake,'stake','Ставка: '+GAMES.find(g=>g.id===p.game).name);
+    r={...p,remote:true};
+   }else{
+    if(!r?.remote||r.id!==p.id)fail('Онлайн-раунд не найден.');
+    if(p.revision<=r.revision)return {user:user(s),round:roundView(r)};
+    if(p.stake<r.stake)fail('Некорректная ставка.');
+    if(p.stake>r.stake)change(s,-(p.stake-r.stake),'stake','Удвоение ставки: Блэкджек');
+    r={...p,remote:true};
+   }
+   let round;if(p.status==='finished')round=settle(s,r,p.result);
+   else{s.active=r;round=roundView(r);}
+   return {user:user(s),round};
   }
   if(path==='/api/games/start'){
    refresh(s);
@@ -794,10 +845,131 @@ function outcomeScene(round,playing=false){
 
 return {PRESENTATION_MS,ROULETTE_ORDER,endAngle,outcomeScene};
 })();
+modules["live.js"]=(()=>{
+// Online mode is optional. Only anonymous session aliases and demo outcomes are shared.
+function createLive({onChange=()=>{},onRound=()=>{}}={}){
+ const state={status:'off',self:null,players:[],events:[],flight:null,clockOffset:0};
+ let source=null,connecting=null;
+ const endpoint=p=>new URL('./live/'+p,location.href).href;
+ const changed=()=>onChange(state);
+ function apply(data){
+  if(Number.isFinite(data.serverNow))state.clockOffset=data.serverNow-Date.now();
+  if(data.self)state.self=data.self;
+  if(data.players)state.players=data.players;
+  if(data.events)state.events=data.events;
+  if(Object.hasOwn(data,'flight'))state.flight=data.flight;
+ }
+ async function request(path,body){
+  if(location.protocol==='file:')throw new Error('Для онлайна запустите сервер из архива.');
+  let response;
+  const options={method:body===undefined?'GET':'POST',credentials:'same-origin',
+    headers:body===undefined?{}:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})};
+  try{response=await fetch(endpoint(path),options);}
+  catch{
+   if(body===undefined)throw new Error('Сервер онлайна недоступен.');
+   try{response=await fetch(endpoint(path),options);}catch{throw new Error('Сервер онлайна недоступен.');}
+  }
+  let data;try{data=await response.json();}catch{throw new Error('Для онлайна нужен Node.js-сервер из архива. GitHub Pages работает только в деморежиме.');}
+  if(!response.ok)throw new Error(data.error||'Сервер онлайна недоступен.');
+  return data;
+ }
+ function disconnect(remember=false){
+  if(source){source.close();source=null;}
+  state.status='off';state.self=null;state.players=[];state.events=[];state.flight=null;
+  if(!remember)try{sessionStorage.removeItem('nova-live-enabled');}catch{}
+  changed();
+ }
+ async function connect(){
+  if(state.status==='online')return request('state');
+  if(connecting)return connecting;
+  state.status='connecting';changed();
+  connecting=(async()=>{
+   try{
+    await request('join',{});
+    return await new Promise((resolve,reject)=>{
+     const es=new EventSource(endpoint('events'));source=es;
+     const timeout=setTimeout(()=>{if(source===es){disconnect(true);reject(new Error('Не удалось подключиться к эфиру.'));}},10000);
+     es.onmessage=e=>{
+      let d;try{d=JSON.parse(e.data);}catch{return;}
+      if(d.type==='snapshot'){
+       clearTimeout(timeout);apply(d);state.status='online';
+       try{sessionStorage.setItem('nova-live-enabled','1');}catch{}
+       changed();resolve(d);return;
+      }
+      if(d.type==='presence')state.players=d.players||[];
+      if(d.type==='activity'){state.events.unshift(d.event);state.events=state.events.slice(0,40);}
+      if(d.type==='flight'){state.flight=d.flight;if(Number.isFinite(d.flight?.serverNow))state.clockOffset=d.flight.serverNow-Date.now();}
+      if(d.type==='round')onRound(d.round);
+      changed();
+     };
+     es.onerror=()=>{
+      clearTimeout(timeout);
+      const wasConnecting=state.status==='connecting';
+      if(source===es)disconnect(true);
+      if(wasConnecting)reject(new Error('Соединение с эфиром прервано.'));
+     };
+    });
+   }catch(e){if(state.status!=='off')disconnect(true);throw e;}
+   finally{connecting=null;}
+  })();
+  return connecting;
+ }
+ async function play(path,body){
+  if(state.status!=='online')throw new Error('Подключитесь к эфиру.');
+  try{return await request(path,body);}
+  catch(e){throw e;}
+ }
+ function remembered(){try{return sessionStorage.getItem('nova-live-enabled')==='1';}catch{return false;}}
+ return {state,connect,disconnect,remembered,play,stateRequest:()=>request('state')};
+}
+
+return {createLive};
+})();
+modules["crash-scene.js"]=(()=>{
+function crashFrame(startedAt,now,finalMultiplier=null){
+ const elapsed=Math.max(0,now-startedAt);
+ const multiplier=finalMultiplier??Math.min(100,Math.floor(Math.exp(Math.min(6,elapsed/8000))*100)/100);
+ const t=finalMultiplier!==null?1-Math.exp(-Math.max(0,Math.log(Math.max(1,multiplier))*8000)/12000):1-Math.exp(-elapsed/12000);
+ const x=25+550*t,y=245-200*t*t,angle=Math.atan2(-400*t,550)*180/Math.PI;
+ return {multiplier,x,y,angle,curve:`M25 245 Q${25+275*t} 245 ${x} ${y}`,
+  area:`M25 245 Q${25+275*t} 245 ${x} ${y} L${x} 265 L25 265Z`};
+}
+function crashScene(){
+ return `<div class="crash-scene">
+ <div class="crash-readout"><span id="crash-phase">Полёт</span><strong id="crash-value">×1.00</strong></div>
+ <svg class="crash-chart" viewBox="0 0 640 280" role="img" aria-label="Траектория ракеты">
+ <defs><linearGradient id="flight-fill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#bca0ff" stop-opacity=".5"/><stop offset="1" stop-color="#bca0ff" stop-opacity="0"/></linearGradient>
+ <linearGradient id="flight-rocket" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff5ed"/><stop offset=".5" stop-color="#c5a9ff"/><stop offset="1" stop-color="#7145b4"/></linearGradient></defs>
+ <g stroke="#69718b" stroke-opacity=".22" stroke-width="1">
+ ${Array.from({length:11},(_,i)=>`<path d="M${25+i*55} 18 V265"/>`).join('')}
+ ${Array.from({length:6},(_,i)=>`<path d="M25 ${25+i*48} H615"/>`).join('')}</g>
+ <path id="crash-area" d="M25 245Z" fill="url(#flight-fill)"/>
+ <path id="crash-trail" d="M25 245" fill="none" stroke="#bc9cff" stroke-width="4" stroke-linecap="round"/>
+ <g id="crash-rocket" transform="translate(25 245)">
+ <path class="rocket-flame" d="M-15 -6 Q-25 -5 -37 0 Q-25 5 -15 6Z" fill="#cffa60"/>
+ <path d="M-8 -7 L-18 -15 L-15 -3 M-8 7 L-18 15 L-15 3" fill="#9562df" stroke="#e1caff" stroke-width="1"/>
+ <path d="M-18 -7 Q0 -15 22 0 Q0 15 -18 7Z" fill="url(#flight-rocket)" stroke="#eee3ff" stroke-width="1.5"/>
+ <path d="M9 -7 Q17 -4 22 0 Q17 4 9 7Z" fill="#ad76fa"/><circle cx="1" cy="0" r="5" fill="#372354" stroke="#e2cfff" stroke-width="2"/>
+ </g></svg></div>`;
+}
+function drawCrash(documentRef,frame,phase,reduced=false){
+ const value=documentRef.querySelector('#crash-value'),label=documentRef.querySelector('#crash-phase');
+ const trail=documentRef.querySelector('#crash-trail'),area=documentRef.querySelector('#crash-area'),rocket=documentRef.querySelector('#crash-rocket');
+ if(value)value.textContent='×'+frame.multiplier.toFixed(2);
+ if(label)label.textContent=phase;
+ if(trail)trail.setAttribute('d',frame.curve);
+ if(area)area.setAttribute('d',frame.area);
+ if(rocket&&!reduced)rocket.setAttribute('transform',`translate(${frame.x} ${frame.y}) rotate(${frame.angle})`);
+}
+
+return {crashFrame,crashScene,drawCrash};
+})();
 modules["app.js"]=(()=>{
 const {icon,brandMark}=modules["icons.js"];
 const {createDemo}=modules["demo.js"];
 const {PRESENTATION_MS,outcomeScene}=modules["playback.js"];
+const {createLive}=modules["live.js"];
+const {crashScene,crashFrame,drawCrash}=modules["crash-scene.js"];
 const demo=createDemo({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
 const art=id=>globalThis.NOVA_ART?.[id]||'./assets/'+id+'.svg';
 const $=s=>document.querySelector(s);
@@ -805,9 +977,10 @@ const main=$('#main'),dialog=$('#dialog');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n||0).toLocaleString('ru-RU');
 const date=s=>new Date(s).toLocaleString('ru-RU',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
-const state={catalog:null,user:null,active:null,last:{},route:'lobby',game:null,slide:0,filter:'Все режимы',query:'',favorites:new Set(),forms:{},historyTab:'ledger',busy:false,presentation:null};
+const state={catalog:null,user:null,active:null,last:{},route:'lobby',game:null,slide:0,filter:'Все режимы',query:'',favorites:new Set(),forms:{},historyTab:'ledger',busy:false,presentation:null,orphan:false};
+const live=createLive({onChange:()=>updateLiveViews(),onRound:r=>receiveRemote(r)});
 try{state.favorites=new Set(JSON.parse(localStorage.getItem('nova-favorites')||'[]'));}catch{}
-const nav=[['lobby','grid','Игровой зал','#/'],['favorites','heart','Избранное','#/favorites'],['wallet','wallet','Кошелёк','#/wallet'],['history','history','История','#/history']];
+const nav=[['lobby','grid','Игровой зал','#/'],['favorites','heart','Избранное','#/favorites'],['wallet','wallet','Кошелёк','#/wallet'],['history','history','История','#/history'],['online','users','Онлайн','#/online']];
 const slides=[
  {game:'cases',label:'Кейсы',title:'Открой свой<br>первый кейс',desc:'Три коллекции виртуальных наград. Шансы каждого приза открыты.',cta:'Открыть кейсы',tone:'purple'},
  {game:'roulette',label:'Настольные',title:'Европейская<br>рулетка',desc:'Выбери цвет или число. Все 37 секторов равновероятны.',cta:'К рулетке',tone:'red'},
@@ -829,7 +1002,7 @@ async function mutate(path,body){
 function route(){
  const parts=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean);
  if(parts[0]==='game'&&state.catalog?.games.some(g=>g.id===parts[1])){state.route='game';state.game=parts[1];}
- else if(['favorites','wallet','history'].includes(parts[0])){state.route=parts[0];state.game=null;}
+ else if(['favorites','wallet','history','online'].includes(parts[0])){state.route=parts[0];state.game=null;}
  else {state.route='lobby';state.game=null;}
 }
 function go(hash){if(location.hash===hash){route();render();}else location.hash=hash;}
@@ -844,7 +1017,7 @@ function shell(){
  $('#sidebar').innerHTML=`<a class="brand" href="#/" aria-label="NOVA PLAY, игровой зал">${brandMark()}<span class="brand-text">NOVA <span>PLAY</span></span></a>
  <div class="nav-label">Навигация</div><nav class="nav-list">${nav.map(([key,i,label,href])=>`<a class="nav-link ${activeNav===key?'active':''}" href="${href}" title="${label}" ${activeNav===key?'aria-current="page"':''}>${icon(i)}<span class="nav-text">${label}</span></a>`).join('')}</nav>
  <div class="side-bottom"><div class="side-note">${icon('shield',19)}<div><b>Демо-режим</b><span>Только виртуальные баллы</span></div></div></div>`;
- const page={lobby:'Игровой зал',favorites:'Избранное',wallet:'Кошелёк',history:'История',game:state.catalog?.games.find(g=>g.id===state.game)?.name||'Игра'}[state.route];
+ const page={lobby:'Игровой зал',favorites:'Избранное',wallet:'Кошелёк',history:'История',online:'Онлайн',game:state.catalog?.games.find(g=>g.id===state.game)?.name||'Игра'}[state.route];
  $('#topbar').innerHTML=`<div class="top-title"><span class="top-icon">${icon(state.route==='game'?'grid':nav.find(n=>n[0]===state.route)?.[1]||'grid',17)}</span>${esc(page)}</div>
  <a class="mobile-brand" href="#/" aria-label="NOVA PLAY">${brandMark()}<span class="brand-text">NOVA <span>PLAY</span></span></a>
  <div class="top-actions"><a class="balance-chip" href="#/wallet" aria-label="Баланс ${fmt(state.user?.balance)} баллов, открыть кошелёк"><span class="coin-icon">${icon('coin',20)}</span><span><span class="balance-label">Баланс</span><span class="balance-value">${fmt(state.user?.balance)} б.</span></span></a>
@@ -882,6 +1055,93 @@ function lobby(){
  <div class="filters" aria-label="Категории игр">${state.catalog.categories.map(c=>`<button class="filter ${c===state.filter?'active':''}" data-action="filter" data-value="${esc(c)}" aria-pressed="${c===state.filter}">${esc(c)}</button>`).join('')}</div>
  <div id="game-grid" class="game-grid"></div></section>`;
  renderCards();
+}
+const online=()=>live.state.status==='online';
+const gameName=id=>state.catalog?.games.find(g=>g.id===id)?.name||'Игра';
+function eventLabel(e){
+ if(e.kind==='start')return 'Начал раунд';
+ if(e.game==='crash'&&e.multiplier!==null)return 'Остановил на ×'+Number(e.multiplier).toFixed(2);
+ return {win:'Плюс по баллам',loss:'Минус по баллам',draw:'Возврат ставки'}[e.outcome]||'Завершил раунд';
+}
+function liveStatus(){
+ return `<span class="live-badge"><i class="live-dot ${online()?'connected':''}"></i>${online()?fmt(live.state.players.length)+' онлайн':live.state.status==='connecting'?'Подключение':'Офлайн'}</span>`;
+}
+function liveRows(items,mode){
+ if(!items.length)return '<p class="help">Пока никого нет.</p>';
+ return `<div class="live-list">${items.map(x=>mode==='players'?
+  `<div class="live-row"><b>${esc(x.name)}${x.name===live.state.self?' · вы':''}</b><small>${x.game?esc(gameName(x.game)):'В зале'}</small></div>`:
+  `<div class="live-row"><b>${esc(x.name)} · ${esc(gameName(x.game))}</b><small>${esc(eventLabel(x))}</small></div>`
+ ).join('')}</div>`;
+}
+function flightMembers(){
+ const f=live.state.flight;if(!online()||!f?.participants?.length)return '';
+ const labels={waiting:'Ожидает',flying:'Летит',stopped:'Остановил',crashed:'Полёт завершён',cancelled:'Отменён'};
+ return `<div class="panel live-panel"><div class="live-head"><h2>Участники полёта</h2></div><div class="live-list">${f.participants.map(p=>`<div class="live-row"><b>${esc(p.name)}</b><small>${esc(labels[p.status]||'')} ${p.multiplier!==null?'×'+Number(p.multiplier).toFixed(2):''}</small></div>`).join('')}</div></div>`;
+}
+function livePanelContent(){
+ return `<div class="live-head"><h2>Онлайн</h2>${liveStatus()}</div>
+ ${online()?`<p class="live-note">Псевдонимы и результаты виртуальных раундов видны подключённым участникам.</p>
+ <div class="live-grid"><div><h3>В зале</h3>${liveRows(live.state.players.slice(0,6),'players')}</div><div><h3>Последние события</h3>${liveRows(live.state.events.slice(0,6),'events')}</div></div>`:
+ `<p class="live-note">Подключитесь к демо-эфиру, чтобы видеть других участников.</p><a class="btn btn-secondary btn-small" href="#/online">Открыть онлайн</a>`}`;
+}
+function onlinePage(){
+ main.innerHTML=`<div class="page-intro"><h1 class="page-title">Онлайн</h1><p>Общий эфир виртуальных игр.</p></div>
+ <section class="panel"><div class="live-head"><h2>Подключение</h2>${liveStatus()}</div>
+ <p class="live-note">При подключении другие участники видят случайный псевдоним, игру и итог виртуального раунда. Имя профиля и баланс не передаются.</p>
+ <div class="live-actions">${online()?`<button class="btn btn-secondary" data-action="live-off" ${state.active?.remote?'disabled':''}>Отключиться</button>`:
+ `<button class="btn btn-primary" data-action="live-on" ${live.state.status==='connecting'||(state.active&&!state.active.remote)?'disabled':''}>Подключиться</button>`}</div>
+ ${state.active&&!state.active.remote?'<p class="help">Сначала завершите локальный раунд.</p>':''}
+ ${state.active?.remote?'<p class="help">Завершите онлайн-раунд перед отключением.</p>':''}
+ ${!online()?'<p class="help">Нужен сервер из архива. GitHub Pages поддерживает только локальный режим.</p>':''}</section>
+ <div class="live-grid live-panel"><section class="panel"><h2>В зале</h2>${online()?liveRows(live.state.players,'players'):'<p class="help">Подключитесь к эфиру.</p>'}</section>
+ <section class="panel"><h2>Последние события</h2>${online()?liveRows(live.state.events,'events'):'<p class="help">Событий пока нет.</p>'}</section></div>
+ ${flightMembers()}`;
+}
+let previousLiveStatus='off';
+function updateLiveViews(){
+ const dropped=previousLiveStatus==='online'&&live.state.status==='off';previousLiveStatus=live.state.status;
+ if(!state.catalog)return;
+ if(dropped&&state.active?.remote&&state.route==='game'){render();return;}
+ shell();
+ if(state.route==='online')onlinePage();
+ const panel=$('#live-panel');if(panel)panel.innerHTML=livePanelContent();
+ const members=$('#flight-members');if(members)members.innerHTML=flightMembers();
+}
+function applyRemote(r,mode){
+ const data=demo('/api/games/online',{mode,round:r,requestId:uid()});
+ state.user=data.user;
+ if(data.round.status==='finished'){state.active=null;state.last[r.game]=data.round;}
+ else{state.active=data.round;delete state.last[r.game];}
+ return data.round;
+}
+function receiveRemote(r){
+ if(!state.active?.remote||state.active.id!==r.id)return;
+ try{
+  applyRemote(r,'update');state.orphan=false;
+  if(state.route==='game'&&state.game===r.game)render();else{shell();updateLiveViews();}
+ }catch(e){toast(e.message,true);}
+}
+async function reconcileOnline(snap){
+ state.orphan=false;
+ if(state.active?.remote){
+  const r=snap.active?.id===state.active.id?snap.active:snap.last?.id===state.active.id?snap.last:null;
+  if(r)applyRemote(r,'update');else state.orphan=true;
+ }else if(!state.active&&snap.active){
+  const previous=demo('/api/history').rounds.find(r=>r.id===snap.active.id);
+  if(previous?.result?.title==='Раунд отменён'){
+   await live.play('game/cancel',{roundId:snap.active.id,requestId:uid()});return;
+  }
+  applyRemote(snap.active,'start');
+ }
+}
+async function connectOnline(){
+ if(state.active&&!state.active.remote)throw new Error('Сначала завершите локальный раунд.');
+ const snap=await live.connect();await reconcileOnline(snap);render();
+}
+function cancelRemote(){
+ if(!state.active?.remote)return;
+ const d=demo('/api/games/online-cancel',{roundId:state.active.id,requestId:uid()});
+ state.user=d.user;state.last[d.round.game]=d.round;state.active=null;state.orphan=false;render();toast('Демо-баллы возвращены.');
 }
 function favorites(){
  const games=state.catalog.games.filter(g=>state.favorites.has(g.id));
@@ -950,7 +1210,7 @@ function controls(g,active){
    <button class="btn btn-secondary" data-action="round-action" data-value="double" ${!active.view.canDouble||state.user.balance<active.stake?'disabled':''}>Удвоить</button></div>`;
   if(id==='mines')return `<div class="form-stack"><p class="help">Открыто клеток ${active.view.opened.length}. ${active.view.nextMultiplier?'Следующий коэффициент ×'+active.view.nextMultiplier:''}</p>
    <button class="btn btn-primary" data-action="round-action" data-value="cashout" ${!active.view.opened.length?'disabled':''}>Забрать ${active.view.multiplier?fmt(Math.floor(active.stake*active.view.multiplier))+' б.':''}</button></div>`;
-  if(id==='crash')return `<button class="btn btn-primary" data-action="round-action" data-value="cashout">Забрать результат</button>`;
+  if(id==='crash')return `<button id="crash-stop" class="btn btn-primary" data-action="round-action" data-value="cashout" ${active.view.startedAt>Date.now()+(active.remote?live.state.clockOffset:0)?'disabled':''}>Остановить и забрать</button>`;
   if(id==='hilo'){
    const rank=active.view.rank;
    return `<div class="form-stack"><p class="help">Выберите следующую карту относительно первой.</p>
@@ -970,6 +1230,7 @@ function controls(g,active){
   coinflip:[['heads','Орёл'],['tails','Решка']],dice:[['under','Меньше 49'],['over','Больше 52']],
   baccarat:[['player','Игрок'],['banker','Банкир'],['tie','Ничья']]
  }[id];
+ const blocked=id==='crash'&&online()&&live.state.flight&&live.state.flight.phase!=='waiting';
  return `<form class="form-stack" data-form="start">
  ${opts?`<div class="field">Ваш выбор</div>${choiceGroup(id,opts)}`:''}
  ${id==='roulette'&&f.choice==='number'?`<label class="field">Число от 0 до 36<input name="number" type="number" min="0" max="36" value="${esc(f.number)}" required></label>`:''}
@@ -977,7 +1238,7 @@ function controls(g,active){
  ${id==='plinko'?`<p class="help">Корзины слева направо</p><div class="wheel-list">${state.catalog.plinko.map(m=>`<span>×${m}</span>`).join('')}</div>`:''}
  <label class="field">Ставка, баллы<input name="stake" type="number" min="10" max="5000" step="1" value="${esc(f.stake)}" required></label>
  <div class="quick-row">${[50,100,500,1000].map(n=>`<button type="button" class="quick" data-action="quick" data-value="${n}">${fmt(n)}</button>`).join('')}</div>
- <button class="btn btn-primary" type="submit">Начать раунд ${icon('right',16)}</button></form>`;
+ <button id="${id==='crash'?'crash-start':'game-start'}" class="btn btn-primary" type="submit" ${blocked?'disabled':''}>${blocked?'Дождитесь следующего полёта':'Начать раунд'} ${icon('right',16)}</button></form>`;
 }
 function resultSummary(last,includeVisual=true){
  return `<div class="stage-result" aria-live="polite"><div class="result-heading"><strong>${esc(last.result.title)}</strong><span class="${last.result.payout>0?'positive':'muted'}">+${fmt(last.result.payout)} б.</span></div>
@@ -986,7 +1247,7 @@ function resultSummary(last,includeVisual=true){
 function stage(g,active,last){
  if(active&&g.id==='blackjack')return `<div class="stage-content"><p>Дилер</p>${cards(active.view.dealer)}<br><p>Ваши карты · ${active.view.score}</p>${cards(active.view.player)}</div>`;
  if(active&&g.id==='mines')return `<div class="stage-content"><h2>Открывайте клетки</h2><div class="mines-grid">${Array.from({length:25},(_,i)=>`<button class="mine-cell ${active.view.opened.includes(i)?'open':''}" data-action="mine" data-value="${i}" aria-label="Клетка ${i+1}" ${active.view.opened.includes(i)?'disabled':''}>${active.view.opened.includes(i)?'✓':i+1}</button>`).join('')}</div></div>`;
- if(active&&g.id==='crash')return `<div class="stage-content"><p>Текущий множитель</p><div id="crash-value" class="crash-display">×${active.view.multiplier.toFixed(2)}</div></div>`;
+ if(g.id==='crash')return crashScene()+(!active&&last?.result?resultSummary(last,false):'');
  if(active&&g.id==='hilo')return `<div class="stage-content"><p>Первая карта</p><div class="big-result">${active.view.rank}</div></div>`;
  if(last?.result&&PRESENTATION_MS[g.id]){
   const playing=state.presentation?.id===last.id;
@@ -1000,34 +1261,67 @@ function gamePage(){
  const g=state.catalog.games.find(x=>x.id===state.game);if(!g){go('#/');return;}
  const active=state.active?.game===g.id?state.active:null,last=state.last[g.id];
  const other=state.active&&!active;
+ const remoteBlocked=active?.remote&&(!online()||state.orphan);
  main.innerHTML=`<a class="back-link" href="#/">${icon('left',17)}Игровой зал</a>
  <div class="page-intro"><h1 class="page-title">${esc(g.name)}</h1></div>
  ${other?`<div class="panel" style="margin-bottom:16px"><p class="help">У вас есть незавершённый раунд.</p><a class="btn btn-secondary" href="#/game/${state.active.game}">Вернуться в раунд</a></div>`:''}
  <div class="game-layout"><section class="panel game-stage">${stage(g,active,last)}</section>
- <section class="panel"><h2>${active?'Управление':'Параметры'}</h2><fieldset ${other||state.presentation?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">${controls(g,active)}</fieldset></section></div>
- <details class="rules"><summary>Правила игры</summary><p>${esc(g.rules)}</p></details>`;
- if(active&&g.id==='crash')startCrashTimer(active);
+ <section class="panel"><h2>${active?'Управление':'Параметры'}</h2>
+ ${remoteBlocked?`<p class="help">Онлайн-раунд требует подключения к серверу.</p><div class="live-actions"><button class="btn btn-secondary" data-action="live-on">Подключиться</button><button class="btn btn-quiet" data-action="cancel-remote">Отменить демо-раунд</button></div>`:''}
+ <fieldset ${other||state.presentation||remoteBlocked?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">${controls(g,active)}</fieldset></section></div>
+ <details class="rules"><summary>Правила игры</summary><p>${esc(g.rules)}</p></details>
+ <section class="panel live-panel" id="live-panel">${livePanelContent()}</section>
+ ${g.id==='crash'?`<div id="flight-members">${flightMembers()}</div>`:''}`;
+ if(g.id==='crash')startCrashTimer();
 }
 let crashTimer=null,crashPolling=false;
-function stopCrashTimer(){clearInterval(crashTimer);crashTimer=null;}
-function startCrashTimer(round){
- stopCrashTimer();
- const initial=Date.now(),offset=round.view.serverNow-initial;let lastPoll=0;
- crashTimer=setInterval(async()=>{
-  if(state.route!=='game'||state.active?.id!==round.id){stopCrashTimer();return;}
-  const elapsed=Math.max(0,Date.now()+offset-round.view.startedAt);
-  const el=$('#crash-value');if(el)el.textContent='×'+Math.min(100,Math.floor(Math.exp(Math.min(6,elapsed)/8000)*100)/100).toFixed(2);
-  if(!crashPolling&&!state.busy&&Date.now()-lastPoll>=150){
-   crashPolling=true;lastPoll=Date.now();
-   try{
-    const data=await api('/api/session');
-    if(state.active?.id===round.id&&!state.busy){
-     applySession(data);
-     if(!data.round||data.endedRound){stopCrashTimer();render();}
-    }
-   }catch{}finally{crashPolling=false;}
+const frameRequest=globalThis.requestAnimationFrame?.bind(globalThis)||((fn)=>setTimeout(fn,16));
+const frameCancel=globalThis.cancelAnimationFrame?.bind(globalThis)||clearTimeout;
+function stopCrashTimer(){if(crashTimer!==null)frameCancel(crashTimer);crashTimer=null;}
+function currentFlight(){
+ const active=state.active?.game==='crash'?state.active:null;
+ if(active){
+  if(active.remote&&!online())return {startedAt:Date.now(),now:Date.now(),phase:'Нет соединения',final:1};
+  const now=Date.now()+(active.remote?live.state.clockOffset:0);
+  return {startedAt:active.view.startedAt,now,phase:now<active.view.startedAt?'До старта':'Полёт'};
+ }
+ const saved=state.last.crash,last=saved?.result,f=online()?live.state.flight:null;
+ if(f&&(!saved||saved.flightId!==f.id)){
+  const now=Date.now()+live.state.clockOffset;
+  return {startedAt:f.startsAt,now,phase:f.phase==='ended'?'Полёт завершён':f.phase==='waiting'?'До старта':'Общий полёт',final:f.phase==='ended'?f.multiplier:null};
+ }
+ if(last){
+  const n=Number(String(last.visual?.value||'').replace('×',''));
+  if(Number.isFinite(n)&&n>=1)return {startedAt:0,now:0,phase:last.title==='Баллы получены'?'Остановлено':'Полёт завершён',final:n};
+ }
+ return {startedAt:0,now:0,phase:'Ожидание запуска',final:1};
+}
+function startCrashTimer(){
+ stopCrashTimer();let lastPoll=0,lastDraw=0;
+ const frame=()=>{
+  if(state.route!=='game'||state.game!=='crash'){stopCrashTimer();return;}
+  const t=Date.now(),f=currentFlight();
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||false;
+  if(t-lastDraw>=(reduced?250:16)){
+   let phase=f.phase;
+   if(phase==='До старта')phase+=' · '+Math.max(1,Math.ceil((f.startedAt-f.now)/1000))+' с';
+   drawCrash(document,crashFrame(f.startedAt,f.now,f.final??null),phase,reduced);lastDraw=t;
+   const stop=$('#crash-stop');if(stop)stop.disabled=f.now<f.startedAt||(state.active?.remote&&!online());
+   const start=$('#crash-start'),flight=live.state.flight;
+   if(start&&online()){
+    const blocked=!!flight&&flight.phase!=='waiting';
+    if(start.disabled!==blocked){start.disabled=blocked;start.innerHTML=blocked?'Дождитесь следующего полёта':'Начать раунд '+icon('right',16);}
+   }
   }
- },80);
+  if(state.active?.game==='crash'&&!state.active.remote&&!crashPolling&&!state.busy&&t-lastPoll>=150){
+   crashPolling=true;lastPoll=t;
+   api('/api/session').then(data=>{
+    if(state.active?.game==='crash'&&!state.active.remote&&!state.busy&&data.endedRound){applySession(data);render();}
+   }).catch(()=>{}).finally(()=>{crashPolling=false;});
+  }
+  crashTimer=frameRequest(frame);
+ };
+ crashTimer=frameRequest(frame);
 }
 function render(){
  stopCrashTimer();shell();
@@ -1035,6 +1329,7 @@ function render(){
  else if(state.route==='favorites')favorites();
  else if(state.route==='wallet')wallet();
  else if(state.route==='history')historyPage();
+ else if(state.route==='online')onlinePage();
  else gamePage();
 }
 let playback=null;
@@ -1072,10 +1367,27 @@ async function run(fn,button){
 }
 async function roundAction(action,extra={}){
  const r=state.active;if(!r)return;
+ if(r.remote){
+  if(!online()||state.orphan)throw new Error('Подключитесь к онлайн-эфиру.');
+  if(action==='double'&&state.user.balance<r.stake)throw new Error('Недостаточно баллов.');
+  try{
+   const data=await live.play('game/action',{roundId:r.id,action,...extra,requestId:uid()});
+   applyRemote(data.round,'update');render();return;
+  }catch(e){
+   try{await reconcileOnline(await live.stateRequest());render();}catch{}
+   throw e;
+  }
+ }
  const data=await mutate('/api/games/action',{roundId:r.id,action,...extra});
  state.user=data.user;
  if(data.round.status==='finished'){state.active=null;state.last[r.game]=data.round;}else state.active=data.round;
  render();
+}
+async function startOnline(g,opts){
+ const cost=g==='cases'?state.catalog.cases.find(c=>c.id===opts.caseId)?.price:Number(opts.stake);
+ if(!Number.isSafeInteger(cost)||cost<0||cost>state.user.balance)throw new Error('Недостаточно баллов или неверная ставка.');
+ const data=await live.play('game/start',{game:g,stake:Number(opts.stake),choice:opts.choice,number:Number(opts.number),caseId:opts.caseId,requestId:uid()});
+ return applyRemote(data.round,'start');
 }
 document.addEventListener('input',e=>{
  const t=e.target;
@@ -1085,6 +1397,9 @@ document.addEventListener('input',e=>{
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
  const a=b.dataset.action,v=b.dataset.value;
+ if(a==='live-on'){run(connectOnline,b);return;}
+ if(a==='live-off'){if(state.active?.remote){toast('Завершите онлайн-раунд.',true);return;}live.disconnect();render();return;}
+ if(a==='cancel-remote'){run(async()=>{if(window.confirm('Отменить демо-раунд и вернуть виртуальные баллы?'))cancelRemote();},b);return;}
  if(a==='skip-presentation'){playback?.finish();return;}
  if(a==='favorite'){
   const id=b.dataset.id;if(state.favorites.has(id))state.favorites.delete(id);else state.favorites.add(id);
@@ -1118,6 +1433,11 @@ document.addEventListener('submit',e=>{
  if(kind==='start'){
   const g=state.game,opts=formState(g);
   run(async()=>{
+   if(online()){
+    const round=await startOnline(g,opts);
+    if(round.status==='active')render();else await presentRound(round,state.user);
+    return;
+   }
    const data=await mutate('/api/games/start',{game:g,stake:Number(opts.stake),choice:opts.choice,number:Number(opts.number),caseId:opts.caseId});
    if(data.round.status==='active'){
     state.user=data.user;state.active=data.round;delete state.last[g];render();
@@ -1151,6 +1471,7 @@ async function init(){
   const history=await api('/api/history');
   for(const round of history.rounds)if(!state.last[round.game])state.last[round.game]=round;
   route();render();
+  if(live.remembered()&&(!state.active||state.active.remote))connectOnline().catch(()=>{});
  }catch(e){
   main.innerHTML='<div class="panel"><h2>Не удалось загрузить сайт</h2><p class="muted">Проверьте соединение и обновите страницу.</p><button class="btn btn-secondary" id="retry">Повторить</button></div>';
   $('#retry').onclick=init;

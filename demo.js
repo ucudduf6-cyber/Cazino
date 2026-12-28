@@ -36,7 +36,7 @@ export function createDemo(storage) {
  function roundView(r){
   if(!r)return null;
   return {id:r.id,game:r.game,stake:r.stake,status:r.status,createdAt:r.createdAt,
-   view:r.status==='active'?publicView(r.game,r.state):null,result:r.result||null};
+   remote:!!r.remote,revision:r.revision??0,flightId:r.flightId||null,view:r.status==='active'?(r.remote?r.view:publicView(r.game,r.state)):null,result:r.result||null};
  }
  function settle(s,r,out){
   if(out.payout>0)change(s,out.payout,'payout','Результат: '+GAMES.find(g=>g.id===r.game).name);
@@ -46,7 +46,7 @@ export function createDemo(storage) {
  }
  function refresh(s){
   const r=s.active;
-  if(r?.game==='crash'&&crashMultiplier(r.state.startedAt)>=r.state.point){
+  if(r?.game==='crash'&&!r.remote&&crashMultiplier(r.state.startedAt)>=r.state.point){
    return settle(s,r,actGame('crash',r.state,r.stake,'cashout').result);
   }
   return null;
@@ -72,6 +72,33 @@ export function createDemo(storage) {
    if(s.redeemed.includes(code))fail('Промокод уже использован.');
    change(s,PROMOS[code],'promo','Промокод '+code);s.redeemed.push(code);
    return {user:user(s),message:'Начислено '+PROMOS[code].toLocaleString('ru-RU')+' баллов.'};
+  }
+  if(path==='/api/games/online-cancel'){
+   const r=s.active;
+   if(!r?.remote||r.id!==b.roundId)fail('Онлайн-раунд не найден.');
+   const round=settle(s,r,{title:'Раунд отменён',detail:'Виртуальные баллы возвращены.',payout:r.stake,visual:{type:'text'}});
+   return {user:user(s),round};
+  }
+  if(path==='/api/games/online'){
+   const p=b.round;
+   if(!p||!GAMES.some(g=>g.id===p.game)||typeof p.id!=='string'||!Number.isSafeInteger(p.stake)||p.stake<0||!['active','finished'].includes(p.status))fail('Некорректный онлайн-раунд.');
+   const previous=s.rounds.find(x=>x.id===p.id);
+   if(previous)return {user:user(s),round:previous};
+   let r=s.active;
+   if(b.mode==='start'){
+    if(r)fail('Завершите текущий раунд.',{round:roundView(r)});
+    change(s,-p.stake,'stake','Ставка: '+GAMES.find(g=>g.id===p.game).name);
+    r={...p,remote:true};
+   }else{
+    if(!r?.remote||r.id!==p.id)fail('Онлайн-раунд не найден.');
+    if(p.revision<=r.revision)return {user:user(s),round:roundView(r)};
+    if(p.stake<r.stake)fail('Некорректная ставка.');
+    if(p.stake>r.stake)change(s,-(p.stake-r.stake),'stake','Удвоение ставки: Блэкджек');
+    r={...p,remote:true};
+   }
+   let round;if(p.status==='finished')round=settle(s,r,p.result);
+   else{s.active=r;round=roundView(r);}
+   return {user:user(s),round};
   }
   if(path==='/api/games/start'){
    refresh(s);

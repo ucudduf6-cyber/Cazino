@@ -237,3 +237,26 @@ dialog::backdrop{background:#070910b8;backdrop-filter:blur(4px)}
 @keyframes card-appear{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes cell-appear{from{transform:scale(.94)}to{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.playing-card,.mine-cell.open{animation:none}}
+.crash-scene{position:relative;background:radial-gradient(ellipse at 60% 35%,#33254d,#151922 75%);padding:14px 12px 8px;overflow:hidden}
+.crash-readout{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 0}
+.crash-readout span{font-size:12px;color:var(--muted)}
+.crash-readout strong{font-size:clamp(34px,5vw,58px);letter-spacing:-2px;color:var(--lime);font-variant-numeric:tabular-nums}
+.crash-chart{width:100%;height:auto;overflow:visible}
+.rocket-flame{transform-box:fill-box;transform-origin:right center;animation:flame .24s ease-in-out infinite alternate}
+@keyframes flame{from{transform:scaleX(.82)}to{transform:scaleX(1.05)}}
+.live-panel{margin-top:18px}
+.live-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.live-head h2{margin:0}
+.live-badge{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}
+.live-dot{width:8px;height:8px;border-radius:50%;background:#687283}
+.live-dot.connected{background:var(--lime)}
+.live-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.live-list{display:flex;flex-direction:column}
+.live-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.live-row:last-child{border-bottom:0}
+.live-row small{color:var(--muted);text-align:right}
+.live-row b{font-size:13px}
+.live-note{margin:0 0 12px;color:var(--muted);font-size:12px;line-height:1.55}
+.live-actions{display:flex;gap:9px;flex-wrap:wrap}
+@media(max-width:700px){.live-grid{grid-template-columns:1fr}.sidebar .nav-link{min-width:0}.nav-text{font-size:8px}}
+@media(prefers-reduced-motion:reduce){.rocket-flame{animation:none}}
